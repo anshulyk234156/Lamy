@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lamy Consumer Behavior Matrix + AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #888; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #555; }
+
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 280px;
+            max-height: 320px;
+        }
+
+        .matrix-cell {
+            transition: all 0.2s ease-in-out;
+        }
+        .matrix-cell.active {
+            box-shadow: inset 0 0 0 3px #1f2937;
+            background-color: #f3f4f6;
+            transform: scale(0.98);
+        }
+        
+        @import url('https://fonts.googleapis.com/css2?family=Jost:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap');
+        body { font-family: 'Jost', sans-serif; }
+
+        .loading-shimmer {
+            background: linear-gradient(90deg, #f3f4f6 25%, #e5e7eb 50%, #f3f4f6 75%);
+            background-size: 200% 100%;
+            animation: shimmer 1.5s infinite;
+        }
+        @keyframes shimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+
+        .playing-indicator {
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+    </style>
+
+    <!-- Chosen Palette: Bauhaus Minimalist (Off-white background #fafafa, Charcoal #1f2937, Lamy Safari Yellow #eab308, Lamy Blue #3b82f6) -->
+    <!-- Application Structure Plan: 
+         - Dual-pane layout: Interactive Matrix (Left) and Profile Inspector (Right).
+         - Updated Gemini API: Added "Modding Guide" (text generation) and "Listen to Persona" (TTS).
+         - UI Goal: Bridge the gap between data mapping and creative execution.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+</head>
+<body class="bg-[#fafafa] text-gray-800 min-h-screen flex flex-col">
+
+    <header class="bg-[#1f2937] text-white py-6 border-b-4 border-yellow-500 shadow-md">
+        <div class="container mx-auto px-4 lg:px-8 max-w-7xl flex flex-col md:flex-row justify-between items-center">
+            <div>
+                <h1 class="text-3xl font-bold tracking-tight uppercase">Lamy Consumer Matrix ✨</h1>
+                <p class="text-sm text-gray-400 mt-1 font-light">Psychological Mapping & AI-Powered Intelligence</p>
+            </div>
+            <div class="mt-4 md:mt-0 flex gap-4 text-sm font-medium">
+                <div class="bg-gray-700 px-3 py-1 rounded">20 Profiles</div>
+                <div class="bg-yellow-600 text-white px-3 py-1 rounded">Gemini LLM + TTS</div>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-grow container mx-auto px-4 lg:px-8 max-w-7xl py-8">
+        
+        <section class="mb-8 max-w-4xl">
+            <h2 class="text-xl font-bold mb-2">The Intersection of Need and Play</h2>
+            <p class="text-gray-600 leading-relaxed">
+                Select a cell in the matrix to analyze a specific consumer persona. Use the ✨ Gemini tools below to generate targeted copy, predict buying habits, or even <strong>listen</strong> to a synthesized monologue of their motivations.
+            </p>
+        </section>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            
+            <!-- LEFT PANE -->
+            <div class="lg:col-span-7 bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                <h3 class="text-lg font-bold mb-4 border-b pb-2 flex items-center justify-between">
+                    <span>Interactive Intersection Matrix</span>
+                    <span class="text-xs font-normal bg-yellow-100 text-yellow-800 px-2 py-1 rounded">Select a node</span>
+                </h3>
+                
+                <div class="overflow-x-auto pb-4">
+                    <div class="min-w-[600px]">
+                        <div class="grid grid-cols-5 gap-2 mb-2 text-center text-xs font-bold uppercase tracking-wider text-gray-500">
+                            <div class="col-span-1"></div>
+                            <div>Achiever</div>
+                            <div>Explorer</div>
+                            <div>Socializer</div>
+                            <div>Killer</div>
+                        </div>
+
+                        <div class="grid grid-cols-5 gap-2" id="matrix-container">
+                            <!-- Populated by JS -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- RIGHT PANE -->
+            <div class="lg:col-span-5 flex flex-col gap-6">
+                
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex-grow">
+                    <div id="default-state" class="h-full flex flex-col items-center justify-center text-gray-400 text-center py-20">
+                        <div class="text-5xl mb-4">📍</div>
+                        <p>Select a matrix node to<br>activate profile analysis.</p>
+                    </div>
+
+                    <div id="profile-state" class="hidden h-full flex flex-col">
+                        <div class="mb-6">
+                            <span id="prof-tags" class="text-xs font-bold uppercase tracking-wider text-yellow-600 mb-1 block"></span>
+                            <h3 id="prof-title" class="text-2xl font-bold text-gray-900 mb-2"></h3>
+                            <p id="prof-desc" class="text-gray-600 text-sm leading-relaxed"></p>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-4 mb-6 text-sm">
+                            <div class="bg-gray-50 p-3 rounded-lg border border-gray-100">
+                                <h4 class="text-[10px] font-bold text-gray-400 uppercase mb-1 tracking-widest">Product Match</h4>
+                                <p id="prof-product" class="font-bold text-gray-800"></p>
+                            </div>
+                            <div class="bg-gray-50 p-3 rounded-lg border border-gray-100">
+                                <h4 class="text-[10px] font-bold text-gray-400 uppercase mb-1 tracking-widest">Human Hook</h4>
+                                <p id="prof-marketing" class="font-bold text-gray-800"></p>
+                            </div>
+                        </div>
+
+                        <!-- Gemini AI Section -->
+                        <div class="border-t border-b py-4 my-4 bg-gray-50/50 -mx-6 px-6">
+                            <h4 class="text-sm font-bold flex items-center gap-2 mb-3">
+                                <span>✨ Gemini Intelligence</span>
+                                <span id="tts-indicator" class="hidden text-[10px] font-bold text-blue-600 animate-pulse">PLAYING AUDIO...</span>
+                            </h4>
+                            <div class="flex flex-wrap gap-2 mb-4">
+                                <button onclick="triggerAI('copy')" class="text-[11px] bg-gray-800 text-white px-3 py-1.5 rounded-full hover:bg-black transition-colors flex items-center gap-1">
+                                    ✨ Ad Copy
+                                </button>
+                                <button onclick="triggerAI('behavior')" class="text-[11px] bg-white border border-gray-300 text-gray-700 px-3 py-1.5 rounded-full hover:bg-gray-50 transition-colors flex items-center gap-1">
+                                    ✨ Habits
+                                </button>
+                                <button onclick="triggerAI('mod')" class="text-[11px] bg-yellow-500 text-white px-3 py-1.5 rounded-full hover:bg-yellow-600 transition-colors flex items-center gap-1">
+                                    ✨ Mod Guide
+                                </button>
+                                <button id="tts-btn" onclick="triggerAI('tts')" class="text-[11px] bg-blue-600 text-white px-3 py-1.5 rounded-full hover:bg-blue-700 transition-colors flex items-center gap-1">
+                                    ✨ Listen
+                                </button>
+                            </div>
+                            
+                            <!-- AI Output Area -->
+                            <div id="ai-output-container" class="hidden">
+                                <div id="ai-loading" class="space-y-2 mb-2">
+                                    <div class="h-3 w-full loading-shimmer rounded"></div>
+                                    <div class="h-3 w-4/5 loading-shimmer rounded"></div>
+                                </div>
+                                <div id="ai-text" class="text-xs text-gray-700 bg-white border border-yellow-200 p-3 rounded italic leading-relaxed whitespace-pre-line shadow-sm">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mt-4">
+                            <h4 class="text-xs font-bold text-center text-gray-400 uppercase mb-2">Trait Distribution</h4>
+                            <div class="chart-container">
+                                <canvas id="radarChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const apiKey = ""; // Runtime provided
+        let currentProfileId = null;
+        let isTtsPlaying = false;
+
+        const profileData = {
+            "phys_achiever": { title: "The Pragmatic Producer", maslow: "Physiological", bartle: "Achiever", desc: "Focuses on utility. Needs a pen that 'just works' for task completion.", product: "Safari M-Nib", marketing: "Functional Reliability", traits: [10, 3, 2, 2, 1] },
+            "phys_explorer": { title: "The Flow Tester", maslow: "Physiological", bartle: "Explorer", desc: "Investigates the physics of ink. Obsessed with nib-to-paper friction.", product: "Al-Star + Ink Samples", marketing: "Discovery of Flow", traits: [9, 2, 1, 8, 2] },
+            "phys_socializer": { title: "The Casual Borrower", maslow: "Physiological", bartle: "Socializer", desc: "Buys because a friend has one. Uses it for shared notes.", product: "Safari (Friend Rec)", marketing: "Community Choice", traits: [8, 4, 3, 2, 7] },
+            "phys_killer": { title: "The Zero-Fail Strategist", maslow: "Physiological", bartle: "Killer", desc: "Demands technical perfection to ensure they never lose a high-stakes moment.", product: "Lamy Aion", marketing: "Superior Uptime", traits: [10, 4, 6, 3, 1] },
+            "safe_achiever": { title: "The BIFL Buyer", maslow: "Safety", bartle: "Achiever", desc: "Invests in German durability. Expects 20+ years of use.", product: "Lamy Studio Steel", marketing: "Enduring Value", traits: [8, 5, 4, 2, 2] },
+            "safe_explorer": { title: "The Mechanic", maslow: "Safety", bartle: "Explorer", desc: "Wants to see the internal parts to ensure no leaks.", product: "Vista Demonstrator", marketing: "Visible Integrity", traits: [7, 4, 2, 9, 3] },
+            "safe_socializer": { title: "The Guide", maslow: "Safety", bartle: "Socializer", desc: "Recommends Lamy to others as a 'safe' entry into the hobby.", product: "Safari Pastels", marketing: "Safe Entryway", traits: [6, 6, 3, 4, 9] },
+            "safe_killer": { title: "The Tank Commander", maslow: "Safety", bartle: "Killer", desc: "Mocks fragile luxury pens. Values the Lamy's 'indestructible' edge.", product: "Safari Charcoal", marketing: "Indestructible Edge", traits: [8, 3, 8, 3, 2] },
+            "belo_achiever": { title: "The Completionist", maslow: "Belonging", bartle: "Achiever", desc: "Must own every limited edition to feel like a true member.", product: "Annual SE Safari", marketing: "Exclusive Membership", traits: [4, 7, 7, 5, 8] },
+            "belo_explorer": { title: "The Historian", maslow: "Belonging", bartle: "Explorer", desc: "Bonds over obscure model histories in niche forums.", product: "Vintage Lamy 27", marketing: "Shared Heritage", traits: [3, 6, 4, 9, 7] },
+            "belo_socializer": { title: "The Pen Pal", maslow: "Belonging", bartle: "Socializer", desc: "Uses pens to maintain deep human connections via mail.", product: "Lamy Joy", marketing: "Human Connection", traits: [3, 8, 4, 3, 10] },
+            "belo_killer": { title: "The Gatekeeper", maslow: "Belonging", bartle: "Killer", desc: "Asserts social dominance by defining 'correct' pen usage.", product: "Lamy 2000 B-Nib", marketing: "Elite Authority", traits: [4, 5, 9, 6, 6] },
+            "este_achiever": { title: "The Executive Climber", maslow: "Esteem", bartle: "Achiever", desc: "Uses Lamy as a badge of professional status and promotion.", product: "Dialog 3", marketing: "Badge of Success", traits: [5, 8, 10, 2, 4] },
+            "este_explorer": { title: "The Nib Meister", maslow: "Esteem", bartle: "Explorer", desc: "Grinds their own nibs to earn awe and professional respect.", product: "Gold Nib Z55", marketing: "Technical Respect", traits: [6, 7, 6, 10, 5] },
+            "este_socializer": { title: "The Influencer", maslow: "Esteem", bartle: "Socializer", desc: "Curates aesthetic desk setups for social validation.", product: "Lamy Lx", marketing: "Visual Prestige", traits: [3, 10, 8, 4, 9] },
+            "este_killer": { title: "The Flexer", maslow: "Esteem", bartle: "Killer", desc: "Uses high-end Lamy to show superior taste over common pens.", product: "Imporium", marketing: "Unrivaled Taste", traits: [4, 8, 10, 2, 3] },
+            "self_achiever": { title: "The Master Scribe", maslow: "Self-Actual.", bartle: "Achiever", desc: "The pen is a tool for perfecting the art of handwriting.", product: "Joy 1.5mm Stub", marketing: "Personal Mastery", traits: [6, 9, 5, 5, 2] },
+            "self_explorer": { title: "The Alchemist", maslow: "Self-Actual.", bartle: "Explorer", desc: "Synthesizes custom ink/pen hybrids for pure creative joy.", product: "Custom Parts", marketing: "Transcendent Creation", traits: [5, 7, 3, 10, 3] },
+            "self_socializer": { title: "The Legacy Builder", maslow: "Self-Actual.", bartle: "Socializer", desc: "Writes to leave a philosophical mark on the next generation.", product: "2000 Makrolon", marketing: "Lasting Legacy", traits: [4, 8, 4, 4, 10] },
+            "self_killer": { title: "The Avant-Garde", maslow: "Self-Actual.", bartle: "Killer", desc: "Pushes pen art to limits to be the undisputed visionary.", product: "Dialog CC", marketing: "Undisputed Visionary", traits: [5, 10, 8, 8, 2] }
+        };
+
+        const maslowLevels = [
+            { id: "phys", label: "Physiological" },
+            { id: "safe", label: "Safety" },
+            { id: "belo", label: "Belonging" },
+            { id: "este", label: "Esteem" },
+            { id: "self", label: "Self-Actual." }
+        ];
+
+        const bartleTypes = ["achiever", "explorer", "socializer", "killer"];
+        const matrixContainer = document.getElementById('matrix-container');
+        const defaultState = document.getElementById('default-state');
+        const profileState = document.getElementById('profile-state');
+        const elTags = document.getElementById('prof-tags');
+        const elTitle = document.getElementById('prof-title');
+        const elDesc = document.getElementById('prof-desc');
+        const elProduct = document.getElementById('prof-product');
+        const elMarketing = document.getElementById('prof-marketing');
+        const aiOutput = document.getElementById('ai-output-container');
+        const aiLoading = document.getElementById('ai-loading');
+        const aiText = document.getElementById('ai-text');
+        
+        let radarChartInstance = null;
+
+        // --- GEMINI CORE LOGIC ---
+        async function callGemini(prompt) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            const payload = { contents: [{ parts: [{ text: prompt }] }] };
+
+            for (let i = 0; i < 5; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error('API request failed');
+                    const result = await response.json();
+                    return result.candidates?.[0]?.content?.parts?.[0]?.text;
+                } catch (e) {
+                    await new Promise(r => setTimeout(r, Math.pow(2, i) * 1000));
+                }
+            }
+            return "AI Insight currently unavailable.";
+        }
+
+        async function callGeminiTTS(text) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+            const payload = {
+                contents: [{ parts: [{ text: text }] }],
+                generationConfig: {
+                    responseModalities: ["AUDIO"],
+                    speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Fenrir" } } }
+                }
+            };
+
+            for (let i = 0; i < 5; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error('TTS failed');
+                    const result = await response.json();
+                    const audioData = result.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+                    if (audioData) return audioData;
+                } catch (e) {
+                    await new Promise(r => setTimeout(r, Math.pow(2, i) * 1000));
+                }
+            }
+            return null;
+        }
+
+        // Helper to convert PCM to WAV for browser playback
+        function createWavFile(pcmData, sampleRate = 24000) {
+            const buffer = new Uint8Array(atob(pcmData).split("").map(c => c.charCodeAt(0))).buffer;
+            const view = new DataView(new ArrayBuffer(44 + buffer.byteLength));
+
+            // RIFF header
+            view.setUint32(0, 0x52494646, false); // "RIFF"
+            view.setUint32(4, 36 + buffer.byteLength, true); // Length
+            view.setUint32(8, 0x57415645, false); // "WAVE"
+            // fmt chunk
+            view.setUint32(12, 0x666d7420, false); // "fmt "
+            view.setUint32(16, 16, true); // Subchunk1Size
+            view.setUint16(20, 1, true); // AudioFormat (PCM)
+            view.setUint16(22, 1, true); // NumChannels
+            view.setUint32(24, sampleRate, true); // SampleRate
+            view.setUint32(28, sampleRate * 2, true); // ByteRate
+            view.setUint16(32, 2, true); // BlockAlign
+            view.setUint16(34, 16, true); // BitsPerSample
+            // data chunk
+            view.setUint32(36, 0x64617461, false); // "data"
+            view.setUint32(40, buffer.byteLength, true); // Subchunk2Size
+
+            const pcmView = new Uint8Array(buffer);
+            for (let i = 0; i < pcmView.length; i++) {
+                view.setUint8(44 + i, pcmView[i]);
+            }
+            return new Blob([view], { type: 'audio/wav' });
+        }
+
+        async function triggerAI(type) {
+            if (!currentProfileId) return;
+            const data = profileData[currentProfileId];
+            
+            if (type !== 'tts') {
+                aiOutput.classList.remove('hidden');
+                aiLoading.classList.remove('hidden');
+                aiText.textContent = "";
+            } else {
+                if (isTtsPlaying) return;
+                document.getElementById('tts-indicator').classList.remove('hidden');
+                document.getElementById('tts-btn').disabled = true;
+                isTtsPlaying = true;
+            }
+
+            let prompt = "";
+            if (type === 'copy') {
+                prompt = `Act as a senior marketing strategist. Generate 3 short slogans and 1 email subject line for the '${data.title}' persona (Maslow: ${data.maslow}, Bartle: ${data.bartle}). Description: ${data.desc}`;
+            } else if (type === 'behavior') {
+                prompt = `Analyze the consumer behavior of a '${data.title}'. Predict shopping habits (online vs boutique), price sensitivity, and one specific 'dealbreaker' for Lamy pens. Profile: ${data.desc}`;
+            } else if (type === 'mod') {
+                prompt = `Act as an expert pen engineer and customization artist. Suggest one specific mechanical 'mod' (e.g. nib grind, ink system change) and one aesthetic 'mod' (e.g. part swap) that would appeal to the ${data.bartle} nature of the '${data.title}' profile. Explain why it fits their psychographics.`;
+            } else if (type === 'tts') {
+                prompt = `Speak in the first person as the '${data.title}' consumer. In 3 sentences, explain why you love your Lamy pen and what it represents to you. Keep it emotional and consistent with your Maslow need level: ${data.maslow}.`;
+            }
+
+            if (type === 'tts') {
+                const script = await callGemini(prompt);
+                const audioData = await callGeminiTTS(script);
+                if (audioData) {
+                    const blob = createWavFile(audioData.data);
+                    const url = URL.createObjectURL(blob);
+                    const audio = new Audio(url);
+                    audio.onended = () => {
+                        isTtsPlaying = false;
+                        document.getElementById('tts-indicator').classList.add('hidden');
+                        document.getElementById('tts-btn').disabled = false;
+                    };
+                    audio.play();
+                } else {
+                    isTtsPlaying = false;
+                    document.getElementById('tts-indicator').classList.add('hidden');
+                    document.getElementById('tts-btn').disabled = false;
+                }
+            } else {
+                const response = await callGemini(prompt);
+                aiLoading.classList.add('hidden');
+                aiText.textContent = response;
+            }
+        }
+
+        // --- CHART & UI INIT ---
+        function initChart() {
+            const ctx = document.getElementById('radarChart').getContext('2d');
+            radarChartInstance = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: ['Utility', 'Aesthetics', 'Status', 'Modding', 'Social'],
+                    datasets: [{
+                        label: 'Intensity',
+                        data: [0, 0, 0, 0, 0],
+                        backgroundColor: 'rgba(234, 179, 8, 0.2)',
+                        borderColor: 'rgba(234, 179, 8, 1)',
+                        pointBackgroundColor: '#1f2937',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        r: { grid: { color: '#eee' }, ticks: { display: false }, min: 0, max: 10 }
+                    },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        function renderMatrix() {
+            maslowLevels.forEach(level => {
+                const rowHeader = document.createElement('div');
+                rowHeader.className = "flex items-center justify-end pr-3 py-2 border-r text-right font-bold text-[10px] text-gray-400 uppercase tracking-widest";
+                rowHeader.textContent = level.label;
+                matrixContainer.appendChild(rowHeader);
+
+                bartleTypes.forEach(type => {
+                    const id = `${level.id}_${type}`;
+                    const cell = document.createElement('div');
+                    cell.className = "matrix-cell bg-white border rounded-md p-2 cursor-pointer hover:bg-yellow-50 flex items-center justify-center min-h-[50px]";
+                    cell.dataset.id = id;
+                    cell.innerHTML = `<span class="text-[10px] font-bold opacity-30">${type.charAt(0).toUpperCase()}</span>`;
+                    cell.onclick = () => selectCell(id);
+                    matrixContainer.appendChild(cell);
+                });
+            });
+        }
+
+        function selectCell(id) {
+            currentProfileId = id;
+            document.querySelectorAll('.matrix-cell').forEach(c => c.classList.remove('active'));
+            document.querySelector(`[data-id="${id}"]`).classList.add('active');
+
+            const data = profileData[id];
+            defaultState.classList.add('hidden');
+            profileState.classList.remove('hidden');
+            aiOutput.classList.add('hidden');
+
+            elTags.textContent = `${data.maslow} Need / ${data.bartle} Type`;
+            elTitle.textContent = data.title;
+            elDesc.textContent = data.desc;
+            elProduct.textContent = data.product;
+            elMarketing.textContent = data.marketing;
+
+            radarChartInstance.data.datasets[0].data = data.traits;
+            radarChartInstance.update();
+        }
+
+        window.onload = () => {
+            renderMatrix();
+            initChart();
+        };
+    </script>
+</body>
+</html>
